@@ -42,6 +42,12 @@ preprocessing, training, evaluation) runs from one notebook, **`pinna_decoder.ip
 - **Training, validation, test.** Training draws new examples every step (or a fixed set: `TrainConfig.train_pool`).
   A fixed validation set (own seed) gives the curves, early stopping and the kept checkpoint. The test battery uses
   other seeds and is never used for a choice.
+- **Window length (for real time).** The default analysis window is 1.37 s (65,536 samples). `TrainConfig` can train
+  for shorter windows (powers of 2): `window=n` (one length) or `windows=(...)` (one model for several lengths, one
+  length per step); `stream=69632` cuts every window from the end of an ongoing sound instead of switching the source
+  on at the first sample; `min_active_db=-20` redraws windows that fall in a gap between bursts or clicks; `nfft`
+  sets the STFT size of the features (512 default; 256 halves the features to 95). Score a model at its window with
+  `evaluate.run_battery(..., window=n)` and `train.predictor(model, V_cls, nfft)`.
 - **Test battery.** Every condition has a fixed CPU seed, so test waves are identical on any machine and for every
   model. Groups: core (6 source types), octave bands, low/high-pass, brick-wall cut-off, SNR, level, window length,
   spectral tilt, random EQ, diffuse reverb, a floor reflection, a perturbed pinna response, a frequency-shifted pinna.

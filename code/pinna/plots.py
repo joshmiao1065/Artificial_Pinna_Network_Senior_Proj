@@ -171,7 +171,13 @@ def groups(result, reference, protocol="seen"):
             ax.set_xscale("log")
             ax.set_xticks(xs)
             ax.set_xlabel(GROUP_INFO[g][0].replace("(Hz)", "(Hz; k = 1,000)"))
+        if g == "window":  # powers of 2: log axis, ticks in ms at every tested window
+            ax.set_xscale("log", base=2)
         _plain_log(ax, x_hz=hz)
+        if g == "window":
+            ax.set_xticks(xs)
+            ax.set_xticklabels([f"{1000 * x:.3g}" if x < 1 else f"{1000 * x:.0f}" for x in xs], fontsize=7)
+            ax.set_xlabel("window length (ms)")
     for ax in axs.flat[len(names):]:
         ax.set_visible(False)
     axs.flat[0].legend(fontsize=8)

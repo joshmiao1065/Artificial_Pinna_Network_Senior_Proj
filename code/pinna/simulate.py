@@ -133,17 +133,44 @@ def source(kind, B, n, sr, gen):
 
 
 # ---------------------------------------------------------------- training and validation examples
-@torch.no_grad()
-def make_batch(ir, idx, kinds, gen, snr_db, n=WINDOW, sr=SR):
-    """Microphone signals (B, n) for directions idx (indices into ir) and one source type per example.
-    snr_db: a number, or (lo, hi) for a uniform draw per example. The source starts at the first sample."""
-    B = len(idx)
+def _pinna_signals(ir, idx, kinds, gen, n, preroll, sr):
+    """Source * response for one source type per example -> (B, preroll + n), not normalized."""
     kinds = np.asarray(kinds)
-    x = torch.empty(B, n, device=DEVICE)
+    x = torch.empty(len(idx), n + preroll, device=DEVICE)
     for k in np.unique(kinds):
         m = np.where(kinds == k)[0]
-        x[torch.as_tensor(m, device=DEVICE)] = source(k, len(m), n, sr, gen)
-    y = normalize(convolve(x, torch.as_tensor(ir[idx], device=DEVICE)))
+        x[torch.as_tensor(m, device=DEVICE)] = source(k, len(m), n + preroll, sr, gen)
+    return convolve(x, torch.as_tensor(ir[idx], device=DEVICE))
+
+
+def _active(y, preroll, min_active_db):
+    return (y[:, preroll:] ** 2).mean(-1) >= (y ** 2).mean(-1) * 10 ** (min_active_db / 10)
+
+
+@torch.no_grad()
+def make_batch(ir, idx, kinds, gen, snr_db, n=WINDOW, sr=SR, preroll=0, min_active_db=None, max_rounds=50,
+               candidates=8):
+    """Microphone signals (B, n) for directions idx (indices into ir) and one source type per example.
+    snr_db: a number, or (lo, hi) for a uniform draw per example.
+    preroll: samples the source plays before the window (0: the source starts at the first sample, which adds a
+        switch-on click; > 0: the window is cut from an ongoing sound, as in a continuous stream).
+    min_active_db: if set, a window whose sound power is more than this many dB below the power of the whole
+        source (pre-roll + window) is drawn again (a gap between bursts or clicks holds no direction information;
+        a deployed decoder would skip it on an energy gate). Then the SNR applies to the sound in the window.
+        Each round draws `candidates` new sounds per rejected example and keeps the first one that passes."""
+    B = len(idx)
+    y = _pinna_signals(ir, idx, kinds, gen, n, preroll, sr)
+    if min_active_db is not None:
+        idx, kinds = np.asarray(idx), np.asarray(kinds)
+        for _ in range(max_rounds):
+            bad = torch.nonzero(~_active(y, preroll, min_active_db)).flatten()
+            if len(bad) == 0:
+                break
+            b = np.repeat(bad.cpu().numpy(), candidates)
+            cand = _pinna_signals(ir, idx[b], kinds[b], gen, n, preroll, sr).reshape(len(bad), candidates, -1)
+            ok = _active(cand.flatten(0, 1), preroll, min_active_db).reshape(len(bad), candidates)
+            y[bad] = cand[torch.arange(len(bad), device=DEVICE), ok.float().argmax(1)]  # none passed: try again
+    y = normalize(y[:, preroll:])
     y = y * 10 ** (uniform(gen, -3, 3, B) / 20)
     snr = torch.full((B, 1), float(snr_db), device=DEVICE) if np.isscalar(snr_db) else uniform(gen, *snr_db, B)
     return add_noise(y, randn(gen, B, n), snr)

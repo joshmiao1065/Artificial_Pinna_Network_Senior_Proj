@@ -53,9 +53,18 @@ class Cond:
         return self.seed if self.seed is not None else 10_000 + zlib.crc32(self.name.encode()) % 1_000_000
 
 
-def conditions(protocol, quick=False):
+def conditions(protocol, quick=False, window=WINDOW):
     """'seen': every group on all test directions. Held-out protocols: 'core' on the held-out directions and
-    'core_train' on the training directions (the difference is the interpolation penalty). quick: core only."""
+    'core_train' on the training directions (the difference is the interpolation penalty). quick: core only.
+    window: analysis window of every condition except the 'window' group (powers of 2 from 512 samples)."""
+    L = _conditions(protocol, quick)
+    for cond in L:
+        if cond.group != "window":
+            cond.window = window
+    return L
+
+
+def _conditions(protocol, quick):
     if protocol != "seen":
         return [Cond("core", "core", draws=4, seed=777, x=0), Cond("core_train", "core_train", draws=2, seed=779, x=0)]
     L = [Cond("core", "core", draws=2, seed=777, x=0)]
@@ -73,7 +82,7 @@ def conditions(protocol, quick=False):
         L.append(Cond("snr", f"snr_{'clean' if snr is None else snr}", snr_db=snr, x=60 if snr is None else snr))
     for lv in (-40, -20, -10, 0, 10, 17):  # -60 ... -3 dBFS
         L.append(Cond("level", f"level_{-20 + lv}dBFS", level_db=lv, x=-20 + lv))
-    for w in (4096, 8192, 16384, 32768, 65536):
+    for w in (512, 1024, 2048, 4096, 8192, 16384, 32768, 65536):
         L.append(Cond("window", f"window_{w}", window=w, x=w / SR))
     for t in (-6, -3, 0, 3, 6):
         L.append(Cond("tilt", f"tilt_{t}", ["white"], tilt_db_oct=t, x=t))
@@ -99,7 +108,7 @@ GROUP_INFO = {  # group -> (x-axis label, what it tests)
     "cliff": ("brick-wall cut-off (Hz)", "nothing above a sharp cut-off (audio recorded at a low sample rate)"),
     "snr": ("SNR (dB; 60 = no noise)", "white sensor noise"),
     "level": ("presentation level (dBFS)", "overall loudness (training: -20 dBFS +-3 dB)"),
-    "window": ("window length (s)", "analysis window (latency); the same model, shorter input"),
+    "window": ("window length (s)", "analysis window (latency) of the test waves, whatever the model was trained on"),
     "tilt": ("source tilt (dB/octave)", "unknown source / loudspeaker / microphone slope"),
     "eq": ("random EQ std (dB)", "smooth unknown coloration of source or microphone"),
     "reverb": ("direct-to-reverberant ratio (dB; 30 = anechoic)", "diffuse tail, RT60 0.3 s (crude room stand-in)"),
@@ -328,13 +337,14 @@ def interpolation_metrics(vpred, tidx, train_idx, az, el, protocol):
 
 
 # ---------------------------------------------------------------- the battery
-def run_battery(predict, protocol, ir, az, el, train_idx, test_idx, sr=SR, quick=False, log=print):
-    """Score one model on every condition of the protocol.
+def run_battery(predict, protocol, ir, az, el, train_idx, test_idx, sr=SR, quick=False, log=print, window=WINDOW):
+    """Score one model on every condition of the protocol (window: the analysis window of every condition except
+    the 'window' group).
     -> {"conditions": {name: Cond fields}, "metrics": {name: metrics}, "examples": {name: per-example arrays}}"""
     mirror = mirror_elevation_index(az, el)
     out = {"protocol": protocol, "conditions": {}, "metrics": {}, "examples": {}}
     t0 = time.time()
-    for cond in conditions(protocol, quick):
+    for cond in conditions(protocol, quick, window):
         dirs = train_idx if cond.group == "core_train" else test_idx
         V, C, T, S = [], [], [], []
         for w, ch, label in batches(cond, dirs, ir, sr, mirror):

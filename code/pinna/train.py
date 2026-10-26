@@ -9,6 +9,11 @@ Early stopping: the validation loss is computed every eval_every steps; the weig
 loss are kept, and training stops after `patience` evaluations without improvement. With new examples every
 step the model cannot memorize examples, so the validation loss usually keeps falling until the learning-rate
 schedule ends; with a fixed train_pool it overfits, and early stopping matters.
+
+Window length: `window` samples (default 1.37 s). `windows` trains one model on several lengths (one length per
+step, drawn uniformly; the validation set holds every length). `stream` cuts every window from the end of a sound
+of that many samples (pre-roll = stream - window), so all window lengths see the same kind of sound and no
+switch-on click; `min_active_db` redraws windows that fall in a gap of the sound (simulate.make_batch).
 """
 import copy
 import time
@@ -19,8 +24,8 @@ import torch
 
 from . import model as M
 from . import simulate
-from .config import DEVICE, SOURCE_TYPES
-from .features import N_FEATURES, features
+from .config import DEVICE, SOURCE_TYPES, WINDOW
+from .features import NFFT, features, n_features
 
 
 @dataclass
@@ -40,26 +45,44 @@ class TrainConfig:
     val_draws: int = 1  # validation examples per training direction and source type
     hidden: int = 256
     depth: int = 2
+    window: int = WINDOW  # samples per analysis window
+    windows: tuple | None = None  # several window lengths for one model (overrides window)
+    stream: int | None = None  # None: pre-roll = preroll; N: every window is the end of an N-sample sound
+    preroll: int = 0  # samples the source plays before the window (0 = switch-on at the first sample)
+    min_active_db: float | None = None  # redraw windows this far below the sound's mean power (None: keep all)
+    nfft: int = NFFT  # STFT size of the features (hop nfft / 2)
+
+    def lengths(self):
+        return tuple(self.windows) if self.windows else (self.window,)
+
+    def waves(self, ir, idx, kinds, gen, n):
+        """Training-distribution waves (B, n)."""
+        pre = self.stream - n if self.stream else self.preroll
+        return simulate.make_batch(ir, idx, kinds, gen, self.snr_db, n=n, preroll=pre,
+                                   min_active_db=self.min_active_db)
 
 
-def _feature_set(ir, dir_idx, kinds_per_dir, draws, gen, snr_db, chunk=256):
-    """Features, true direction index and source label for every (source type, draw, direction)."""
-    X, T, K = [], [], []
-    for kind in kinds_per_dir:
-        for _ in range(draws):
-            for ch in np.array_split(dir_idx, max(1, len(dir_idx) // chunk)):
-                X.append(features(simulate.make_batch(ir, ch, [kind] * len(ch), gen, snr_db)))
-                T.append(ch)
-                K.append(np.full(len(ch), kind))
-    return torch.cat(X), np.concatenate(T), np.concatenate(K)
+def _feature_set(ir, dir_idx, cfg, gen, chunk=256):
+    """Features, true direction index, source label and window length for every (window length, source type,
+    draw, direction)."""
+    X, T, K, L = [], [], [], []
+    for n in cfg.lengths():
+        for kind in cfg.sources:
+            for _ in range(cfg.val_draws):
+                for ch in np.array_split(dir_idx, max(1, len(dir_idx) // chunk)):
+                    X.append(features(cfg.waves(ir, ch, [kind] * len(ch), gen, n), cfg.nfft))
+                    T.append(ch)
+                    K.append(np.full(len(ch), kind))
+                    L.append(np.full(len(ch), n))
+    return torch.cat(X), np.concatenate(T), np.concatenate(K), np.concatenate(L)
 
 
 @torch.no_grad()
 def make_validation_set(ir, train_idx, cfg):
     """Fixed validation features at the training directions: every training source type, val_draws each."""
     gen = torch.Generator().manual_seed(cfg.val_seed)
-    X, T, K = _feature_set(ir, train_idx, cfg.sources, cfg.val_draws, gen, cfg.snr_db)
-    return {"x": X, "dir": T, "source": K}
+    X, T, K, L = _feature_set(ir, train_idx, cfg, gen)
+    return {"x": X, "dir": T, "source": K, "window": L}
 
 
 @torch.no_grad()
@@ -67,8 +90,8 @@ def _make_pool(ir, train_idx, cfg, gen, rng, chunk=256):
     """A fixed training set of cfg.train_pool examples: random training directions and source types."""
     pick = rng.choice(len(train_idx), cfg.train_pool)
     kinds = rng.choice(list(cfg.sources), cfg.train_pool)
-    X = torch.cat([features(simulate.make_batch(ir, train_idx[pick[i:i + chunk]], kinds[i:i + chunk], gen, cfg.snr_db))
-                   for i in range(0, cfg.train_pool, chunk)])
+    X = torch.cat([features(cfg.waves(ir, train_idx[pick[i:i + chunk]], kinds[i:i + chunk], gen, cfg.lengths()[0]),
+                            cfg.nfft) for i in range(0, cfg.train_pool, chunk)])
     return X, pick
 
 
@@ -99,7 +122,7 @@ def fit(ir, V, train_idx, cfg, val=None, log=print):
         val = make_validation_set(ir, train_idx, cfg)
     pool = _make_pool(ir, train_idx, cfg, gen, rng) if cfg.train_pool else None
 
-    model = M.DirectionMLP(N_FEATURES, len(train_idx), cfg.hidden, cfg.depth).to(DEVICE)
+    model = M.DirectionMLP(n_features(cfg.nfft), len(train_idx), cfg.hidden, cfg.depth).to(DEVICE)
     opt = torch.optim.AdamW(model.parameters(), cfg.lr, weight_decay=cfg.weight_decay)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, cfg.lr, total_steps=cfg.steps, pct_start=0.1)
     history, best, best_state, bad, run_loss, n_run = [], float("inf"), None, 0, 0.0, 0
@@ -107,8 +130,8 @@ def fit(ir, V, train_idx, cfg, val=None, log=print):
     for step in range(1, cfg.steps + 1):
         if pool is None:  # new examples
             b = rng.choice(len(train_idx), cfg.batch)
-            x = features(simulate.make_batch(ir, train_idx[b], rng.choice(list(cfg.sources), cfg.batch), gen,
-                                             cfg.snr_db))
+            n = int(rng.choice(cfg.windows)) if cfg.windows else cfg.window
+            x = features(cfg.waves(ir, train_idx[b], rng.choice(list(cfg.sources), cfg.batch), gen, n), cfg.nfft)
         else:  # the fixed set, reshuffled every pass
             if order is None or pos + cfg.batch > len(order):
                 order, pos = rng.permutation(cfg.train_pool), 0
@@ -154,10 +177,10 @@ def fit(ir, V, train_idx, cfg, val=None, log=print):
     return model, history, info
 
 
-def predictor(model, V_cls):
+def predictor(model, V_cls, nfft=NFFT):
     """Wrap a trained model as predict(waves (B, n)) -> (unit vectors (B, 3), confidence (B,))."""
     @torch.no_grad()
     def predict(w):
-        return M.decode(model(features(w)), V_cls)
+        return M.decode(model(features(w, nfft)), V_cls)
     return predict
 
