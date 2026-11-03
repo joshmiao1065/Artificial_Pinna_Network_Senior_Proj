@@ -1,8 +1,9 @@
 """Paths, device and the constants shared by every module.
 
-The SOFA file (measured pinna responses) is not in the repository. Tell the code where it is, either
-  - in code/local_paths.json (untracked; copy local_paths.example.json), key "sofa", or
-  - with the environment variable PINNA_SOFA.
+The SOFA files are not in the repository. Tell the code where they are, either
+  - in code/local_paths.json (untracked; copy local_paths.example.json), keys "sofa" (the pinna) and
+    "sofa_nopinna" (optional: the same microphone measured without the pinna, the control), or
+  - with the environment variables PINNA_SOFA and PINNA_SOFA_NOPINNA.
 """
 import json
 import os
@@ -19,11 +20,23 @@ WINDOW = 65_536  # analysis window: 1.37 s at 48 kHz (the previous team's window
 SOURCE_TYPES = ("white", "pink", "band", "harmonic", "bursts", "clicktrain")
 
 
-def sofa_path():
-    if os.environ.get("PINNA_SOFA"):
-        return Path(os.environ["PINNA_SOFA"])
+def _path(key, env, required):
+    if os.environ.get(env):
+        return Path(os.environ[env])
     cfg = CODE_DIR / "local_paths.json"
-    if cfg.exists():
-        return Path(json.loads(cfg.read_text())["sofa"])
-    raise FileNotFoundError("SOFA path not set: copy local_paths.example.json to local_paths.json and edit it, "
-                            "or set PINNA_SOFA")
+    if cfg.exists() and json.loads(cfg.read_text()).get(key):
+        return Path(json.loads(cfg.read_text())[key])
+    if required:
+        raise FileNotFoundError(f"SOFA path not set: copy local_paths.example.json to local_paths.json and set "
+                                f"'{key}', or set {env}")
+    return None
+
+
+def sofa_path():
+    """The measured pinna responses (required)."""
+    return _path("sofa", "PINNA_SOFA", True)
+
+
+def nopinna_sofa_path():
+    """The same microphone measured without the pinna: the control every result is compared with (None if unset)."""
+    return _path("sofa_nopinna", "PINNA_SOFA_NOPINNA", False)

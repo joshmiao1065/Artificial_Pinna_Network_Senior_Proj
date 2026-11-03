@@ -8,24 +8,26 @@ preprocessing, training, evaluation) runs from one notebook, **`pinna_decoder.ip
 ## Quick start
 1. Python 3.12 environment: `python -m venv .venv`, activate it, then install as described in `requirements.txt`
    (torch first, matching your GPU or CPU).
-2. Get the measured pinna responses (the SOFA file `ArtificialPinnaB2_v2`; it is not in the repository, ask Josh).
-   Copy `local_paths.example.json` to `local_paths.json` (untracked) and put the file's path in it, or set the
-   environment variable `PINNA_SOFA`.
-3. Open `pinna_decoder.ipynb` from this folder and run all cells. With a GPU it takes about 5 minutes (measured on one
+2. Get the measured pinna responses (the SOFA file `ArtificialPinnaB2_v2`; it is not in the repository, ask Josh)
+   and, for the control, the same microphone measured without the pinna (`NoPinna.sofa`). Copy
+   `local_paths.example.json` to `local_paths.json` (untracked) and put the paths in it (`sofa`, `sofa_nopinna`), or
+   set the environment variables `PINNA_SOFA` and `PINNA_SOFA_NOPINNA`. Without `sofa_nopinna` the control is
+   skipped.
+3. Open `pinna_decoder.ipynb` from this folder and run all cells. With a GPU it takes about 8 minutes (measured on one
    slice of an RTX PRO 6000); on a CPU, training is much slower. Set `QUICK = True` to run only the core test. Outputs go to `runs/<protocol>_s<seed>/`
    (untracked).
 
 ## Layout
 | Path | What |
 |---|---|
-| `pinna_decoder.ipynb` | The pipeline: parameters, data, preprocessing, model, training, evaluation, summary |
+| `pinna_decoder.ipynb` | The pipeline: parameters, data, preprocessing, model, training, evaluation, the no-pinna control, summary |
 | `pinna/config.py` | Paths (SOFA file, `runs/`), device, constants (48 kHz, 1.37 s window, source types) |
-| `pinna/data.py` | Load the SOFA file; unit vectors; direction splits (`seen`, `unseen_el`, `unseen_az`) |
+| `pinna/data.py` | Load a SOFA file; unit vectors; direction splits (`seen`, `unseen_el`, `unseen_az`); groups of identical responses |
 | `pinna/simulate.py` | The 6 source types and the forward model (source * pinna response, level, gain, sensor noise) |
 | `pinna/features.py` | Input features: frequency-differenced Welch spectrum, 2-20 kHz (191 numbers) |
 | `pinna/model.py` | The MLP classifier, soft-label loss, decoder, save and load |
 | `pinna/train.py` | Training with a fixed validation set, early stopping and best-checkpoint selection |
-| `pinna/evaluate.py` | The test battery (73 conditions on `seen`) and its metrics |
+| `pinna/evaluate.py` | The test battery (73 conditions on `seen`), its metrics, and the anchors (identification floor, chance) |
 | `pinna/plots.py`, `pinna/report.py` | Figures; tables and saved run outputs |
 | `reference_results.json` | Earlier results of the same test battery (this design over 3 seeds; the previous team's CNN) |
 
@@ -48,6 +50,10 @@ preprocessing, training, evaluation) runs from one notebook, **`pinna_decoder.ip
   on at the first sample; `min_active_db=-20` redraws windows that fall in a gap between bursts or clicks; `nfft`
   sets the STFT size of the features (512 default; 256 halves the features to 95). Score a model at its window with
   `evaluate.run_battery(..., window=n)` and `train.predictor(model, V_cls, nfft)`.
+- **Control without the pinna.** Every result is compared with the same recipe trained on the microphone measured
+  without the pinna; the gap is what the pinna adds. That file holds only 72 distinct responses (per elevation one
+  for azimuths 20-180 and one for 0 and 200-340), so even a perfect decoder errs by 28.2 deg on average
+  (`evaluate.identification_floor`); held-out azimuth columns are not meaningful on it.
 - **Test battery.** Every condition has a fixed CPU seed, so test waves are identical on any machine and for every
   model. Groups: core (6 source types), octave bands, low/high-pass, brick-wall cut-off, SNR, level, window length,
   spectral tilt, random EQ, diffuse reverb, a floor reflection, a perturbed pinna response, a frequency-shifted pinna.
@@ -60,13 +66,19 @@ preprocessing, training, evaluation) runs from one notebook, **`pinna_decoder.ip
 | Core, seen directions, 30 dB | 2.80 ± 0.05 deg | 25.1 ± 0.7 deg (3 seeds) |
 | Held-out elevations (5 deg from training) | 5.38 ± 0.09 deg | 31.4 deg (1 seed) |
 | Held-out azimuth columns (20 deg from training) | 42.6 ± 1.4 deg | 49.2 deg (1 seed) |
+| Core, seen directions, **without the pinna** (control) | 36.1 ± 0.8 deg (best possible: 28.2) | 50.8 ± 2.6 deg (3 seeds) |
+| Held-out elevations, **without the pinna** | 35.1 ± 0.5 deg (elevation error 3.6 deg) | 53.6 deg (1 seed) |
 | Compute per window, one CPU thread | 0.9 ms, 0.28 MMAC | 52 ms, 1,559 MMAC |
 
 The CNN was retrained with the previous team's own recipe, which used white, pink and band noise only. On white and
 pink noise it scores 3.2 deg (MLP 0.8) and on band noise 21 deg (MLP 8.2), so much of the gap comes from the source
 types it never saw (harmonic 59 deg, click trains 53 deg). Open problems: rooms (reverb and
 reflections degrade every model sharply) and directions between the 20 deg azimuth columns (the grid is too coarse
-to learn them). All sources are synthetic so far.
+to learn them). All sources are synthetic so far. **The control shows that elevation is learnable without the pinna in
+this data** (the MLP's elevation error without the pinna is 2.6 deg on seen and 3.6 deg on held-out elevations, vs 2.0
+and 3.5 with it): the bare microphone's responses change with elevation through fine spectral structure that a 2 %
+frequency shift destroys, most likely from the measurement setup. What the pinna demonstrably adds here is azimuth
+(error 58 -> 2 deg) and a confidence that flags errors.
 
 ## Working on it
 - Compare designs over 3 or more seeds, on the same test battery, and make choices on the validation set, never on

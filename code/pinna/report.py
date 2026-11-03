@@ -49,3 +49,20 @@ def save_run(run_dir, result, history, info):
     (run_dir / "metrics.json").write_text(json.dumps(summary, indent=1, default=float))
     arrays = {f"{c}/{k}": v for c, ex in result["examples"].items() for k, v in ex.items() if v is not None}
     np.savez_compressed(run_dir / "examples.npz", **arrays)
+
+
+def control_table(result, result_nopinna, floor=None, chance=None):
+    """Core test with the pinna next to the same recipe without it (the control), the floor set by the no-pinna
+    file (a decoder that tells every distinct response apart, evaluate.identification_floor) and chance level."""
+    cols = [("gc_mean", "mean (deg)"), ("gc_median", "median"), ("gc_p95", "P95"), ("pct_lt5", "% < 5 deg"),
+            ("pct_lt10", "% < 10 deg"), ("pct_gt45", "% > 45 deg"), ("el_mae", "El-MAE"), ("az_mae", "Az-MAE")]
+    rows = [[lab] + [_fmt(r["metrics"]["core"].get(k)) for k, _ in cols]
+            for lab, r in (("with the pinna (this run)", result), ("without the pinna, same recipe", result_nopinna))]
+    if floor is not None:
+        f = np.asarray(floor)
+        vals = {"gc_mean": f.mean(), "gc_median": np.median(f), "gc_p95": np.percentile(f, 95),
+                "pct_lt5": 100 * (f < 5).mean(), "pct_lt10": 100 * (f < 10).mean(), "pct_gt45": 100 * (f > 45).mean()}
+        rows.append(["without the pinna, best possible decoder"] + [_fmt(vals.get(k)) for k, _ in cols])
+    if chance is not None:
+        rows.append(["chance (no direction information)"] + [_fmt(chance)] + ["-"] * (len(cols) - 1))
+    return md_table(["model"] + [h for _, h in cols], rows)

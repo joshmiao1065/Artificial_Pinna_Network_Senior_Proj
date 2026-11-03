@@ -21,7 +21,7 @@ from scipy.stats import rankdata
 
 from . import simulate as sim
 from .config import DEVICE, SOURCE_TYPES, SR, WINDOW
-from .data import mirror_elevation_index, unit_vec, vec_to_az_el
+from .data import identical_groups, mirror_elevation_index, unit_vec, vec_to_az_el
 
 
 # ---------------------------------------------------------------- conditions
@@ -183,13 +183,14 @@ _SCALED = {}
 
 
 def scaled_irs(ir_all, s):
-    """Responses resampled in time so that H(f) becomes H(f / s) (anti-aliased); cached."""
+    """Responses resampled in time so that H(f) becomes H(f / s) (anti-aliased); cached. The cache entry keeps a
+    reference to ir_all, so its id cannot be reused by another response array while the entry exists."""
     key = (id(ir_all), float(s))
-    if key not in _SCALED:
+    if key not in _SCALED or _SCALED[key][0] is not ir_all:
         fr = Fraction(float(s)).limit_denominator(200)
-        _SCALED[key] = resample_poly(np.asarray(ir_all, np.float64), fr.denominator, fr.numerator,
-                                     axis=-1).astype(np.float32)
-    return _SCALED[key]
+        _SCALED[key] = (ir_all, resample_poly(np.asarray(ir_all, np.float64), fr.denominator, fr.numerator,
+                                              axis=-1).astype(np.float32))
+    return _SCALED[key][1]
 
 
 def _reverb_ir(ir_all, B, sr, rt60, gen, K=8):
@@ -334,6 +335,29 @@ def interpolation_metrics(vpred, tidx, train_idx, az, el, protocol):
     snapped = np.degrees(np.arccos(np.clip((unit_vec(paz, pel) @ Vtr.T).max(-1), -1, 1))) < 1.0
     return {"pct_bracket": float(100 * inside.mean()), "pct_snapped_to_train_dir": float(100 * snapped.mean()),
             "mean_signed_err_interp_axis": float(signed.mean())}
+
+
+# ---------------------------------------------------------------- anchors
+def identification_floor(ir, az, el, dirs=None, groups=None, step_deg=1.0):
+    """Lowest possible great-circle error (deg) per direction for a decoder that tells every distinct response apart
+    perfectly: within each group of identical responses (data.identical_groups) the best answer is the direction
+    with the lowest mean error over the group (searched on a step_deg grid of the sphere), every direction equally
+    likely. 0 for a file with one response per direction. groups=np.zeros(len(dirs)) gives chance level (no
+    information: the best constant answer, about 90 deg on this grid). Meaningful for test directions whose
+    responses are in the training set (protocol 'seen'). -> (dirs,) array."""
+    dirs = np.arange(len(az)) if dirs is None else np.asarray(dirs)
+    g = identical_groups(ir[dirs]) if groups is None else np.asarray(groups)
+    ca, ce = np.meshgrid(np.arange(0, 360, step_deg), np.arange(-90, 90 + step_deg / 2, step_deg))
+    C = unit_vec(ca.ravel(), ce.ravel())
+    V = unit_vec(az[dirs], el[dirs])
+    out = np.zeros(len(dirs))
+    for k in np.unique(g):
+        m = g == k
+        if m.sum() == 1:
+            continue
+        e = np.degrees(np.arccos(np.clip(V[m] @ C.T, -1, 1)))
+        out[m] = e[:, e.mean(0).argmin()]
+    return out
 
 
 # ---------------------------------------------------------------- the battery

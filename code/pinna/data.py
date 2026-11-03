@@ -50,3 +50,11 @@ def mirror_elevation_index(az, el):
     """Index of the grid direction with the same azimuth and the opposite elevation (poles swap)."""
     key = {(round(a) % 360, round(e)): i for i, (a, e) in enumerate(zip(az, el))}
     return np.array([key.get((round(a) % 360 if abs(e) < 89 else 0, -round(e))) for a, e in zip(az, el)])
+
+
+def identical_groups(ir):
+    """Group id per direction: directions whose impulse responses are identical (to 1e-9) share an id. A measured
+    pinna file has one group per direction; a file filled in from fewer measurements has fewer groups, and no
+    decoder can tell the directions of one group apart."""
+    _, gid = np.unique(np.round(np.asarray(ir, np.float64), 9), axis=0, return_inverse=True)
+    return gid.ravel()

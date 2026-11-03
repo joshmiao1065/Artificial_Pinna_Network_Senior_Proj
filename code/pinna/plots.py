@@ -225,3 +225,29 @@ def skymap(result, az, el, cond="core"):
     ax.grid(False)
     fig.tight_layout()
     return fig
+
+
+def control_by_elevation(result, result_nopinna, el, floor=None, chance=None, cond="core"):
+    """Mean error per elevation with the pinna (solid) and without it (dashed, same recipe), with the no-pinna
+    floor (best possible decoder) and chance level as grey references."""
+    lab, col, _, mk = SERIES["run"]
+    fig, ax = plt.subplots(figsize=(9, 3.8))
+    for r, ls, name in ((result, "-", "with the pinna"), (result_nopinna, "--", "without the pinna")):
+        ex = r["examples"][cond]
+        te = el[ex["true_idx"]]
+        els = np.unique(te)
+        y = [ex["err"][te == e].mean() for e in els]
+        ax.plot(els, y, ls=ls, color=col, marker=mk, ms=4, label=name)
+        k = int(np.argmin(np.abs(els + 45)))  # direct label at elevation -45, above the line
+        ax.annotate(name, (els[k], y[k]), xytext=(0, 8), textcoords="offset points", ha="center", color=INK2)
+    if floor is not None:
+        els = np.unique(el)
+        ax.plot(els, [floor[el == e].mean() for e in els], ":", color=INK2, label="without the pinna, best possible")
+    if chance is not None:
+        ax.axhline(chance, color=INK2, lw=1, ls="-.", label=f"chance ({chance:.0f} deg)")
+    ax.set(xlabel="true elevation (deg)", ylabel="mean great-circle error (deg)",
+           title=f"Pinna vs no pinna, {cond} test, by elevation")
+    ax.set_xlim(-95, 95)
+    ax.legend(loc="upper right")
+    fig.tight_layout()
+    return fig
