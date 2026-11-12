@@ -24,11 +24,13 @@ preprocessing, training, evaluation) runs from one notebook, **`pinna_decoder.ip
 | `pinna/config.py` | Paths (SOFA file, `runs/`), device, constants (48 kHz, 1.37 s window, source types) |
 | `pinna/data.py` | Load a SOFA file; unit vectors; direction splits (`seen`, `unseen_el`, `unseen_az`); groups of identical responses |
 | `pinna/simulate.py` | The 6 source types and the forward model (source * pinna response, level, gain, sensor noise) |
+| `pinna/rooms.py` | Pinna-aware rooms for training (image-source reflections, each filtered by the pinna response of its arrival direction, plus a diffuse tail) and a room test |
 | `pinna/features.py` | Input features: frequency-differenced Welch spectrum, 2-20 kHz (191 numbers) |
 | `pinna/model.py` | The MLP classifier, soft-label loss, decoder, save and load |
 | `pinna/train.py` | Training with a fixed validation set, early stopping and best-checkpoint selection |
 | `pinna/evaluate.py` | The test battery (73 conditions on `seen`), its metrics, and the anchors (identification floor, chance) |
 | `pinna/plots.py`, `pinna/report.py` | Figures; tables and saved run outputs |
+| `pinna/responses.py` | Compare pinna designs from their responses alone (no training) and convert Mesh2HRTF output into a training file |
 | `reference_results.json` | Earlier results of the same test battery (this design over 3 seeds; the previous team's CNN) |
 
 ## The pipeline
@@ -50,6 +52,18 @@ preprocessing, training, evaluation) runs from one notebook, **`pinna_decoder.ip
   on at the first sample; `min_active_db=-20` redraws windows that fall in a gap between bursts or clicks; `nfft`
   sets the STFT size of the features (512 default; 256 halves the features to 95). Score a model at its window with
   `evaluate.run_battery(..., window=n)` and `train.predictor(model, V_cls, nfft)`.
+- **Rooms.** `TrainConfig(room_fraction=0.5)` renders half of the training and validation examples in a random
+  shoebox room (3-10 m, RT60 0.15-1.2 s, source 0.5-4 m away): every reflection up to third order reaches the pinna
+  from its own direction and is filtered by that direction's response, so the model learns what a room does to the
+  cue. Reflections use only the training directions' responses. The label stays the direct-path direction. Pass the
+  unit vectors to `make_validation_set(..., V)` (the notebook does). `rooms.room_test(predict, ir, az, el, train_idx,
+  test_idx)` scores a model in rooms from this generator (other seed); the battery's own room conditions use a
+  different generator. Not modelled: frequency-dependent absorption, air absorption, moving sources.
+- **Comparing pinna designs.** `python -m pinna.responses a.sofa b.sofa` (from `code/`) prints how different the
+  directions of each design are, without training: log-spectral distance between directions, the frequency where the
+  directional cue starts, neighbour and "far twin" distances (directions a decoder will confuse) and mirror
+  symmetries. `python -m pinna.responses --mesh2hrtf HRTF_x.sofa out.sofa` turns a Mesh2HRTF HRTF file into a 480-tap
+  training file (Mesh2HRTF's own HRIR file is wrong when the simulation does not start at the frequency step).
 - **Control without the pinna.** Every result is compared with the same recipe trained on the microphone measured
   without the pinna; the gap is what the pinna adds. That file holds only 72 distinct responses (per elevation one
   for azimuths 20-180 and one for 0 and 200-340), so even a perfect decoder errs by 28.2 deg on average
@@ -69,11 +83,13 @@ preprocessing, training, evaluation) runs from one notebook, **`pinna_decoder.ip
 | Core, seen directions, **without the pinna** (control) | 36.1 ± 0.8 deg (best possible: 28.2) | 50.8 ± 2.6 deg (3 seeds) |
 | Held-out elevations, **without the pinna** | 35.1 ± 0.5 deg (elevation error 3.6 deg) | 53.6 deg (1 seed) |
 | Compute per window, one CPU thread | 0.9 ms, 0.28 MMAC | 52 ms, 1,559 MMAC |
+| Diffuse reverb, DRR 0 dB: default recipe / room training (`room_fraction=0.5`, 12,000 steps, 1 seed) | 34.5 / 15.8 deg (core 2.8 / 3.0) | 62 deg (default) |
 
 The CNN was retrained with the previous team's own recipe, which used white, pink and band noise only. On white and
 pink noise it scores 3.2 deg (MLP 0.8) and on band noise 21 deg (MLP 8.2), so much of the gap comes from the source
 types it never saw (harmonic 59 deg, click trains 53 deg). Open problems: rooms (reverb and
-reflections degrade every model sharply) and directions between the 20 deg azimuth columns (the grid is too coarse
+reflections degrade every anechoically trained model sharply; room training removes about half of it at a small
+cost on anechoic sound, see the table) and directions between the 20 deg azimuth columns (the grid is too coarse
 to learn them). All sources are synthetic so far. **The control shows that elevation is learnable without the pinna in
 this data** (the MLP's elevation error without the pinna is 2.6 deg on seen and 3.6 deg on held-out elevations, vs 2.0
 and 3.5 with it): the bare microphone's responses change with elevation through fine spectral structure that a 2 %

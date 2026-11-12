@@ -14,6 +14,11 @@ Window length: `window` samples (default 1.37 s). `windows` trains one model on 
 step, drawn uniformly; the validation set holds every length). `stream` cuts every window from the end of a sound
 of that many samples (pre-roll = stream - window), so all window lengths see the same kind of sound and no
 switch-on click; `min_active_db` redraws windows that fall in a gap of the sound (simulate.make_batch).
+
+Rooms: `room_fraction` of the training and validation examples are rendered in a random pinna-aware room
+(rooms.py: image sources whose reflections use the training directions' responses, plus a diffuse tail); the
+label stays the direct-path direction. 0 (default) is anechoic and leaves every draw unchanged. 0.5 with 12,000
+steps is the room recipe that fixed reverberation in the architecture study; `rooms.room_test` scores rooms.
 """
 import copy
 import time
@@ -23,7 +28,7 @@ import numpy as np
 import torch
 
 from . import model as M
-from . import simulate
+from . import rooms, simulate
 from .config import DEVICE, SOURCE_TYPES, WINDOW
 from .features import NFFT, features, n_features
 
@@ -51,18 +56,38 @@ class TrainConfig:
     preroll: int = 0  # samples the source plays before the window (0 = switch-on at the first sample)
     min_active_db: float | None = None  # redraw windows this far below the sound's mean power (None: keep all)
     nfft: int = NFFT  # STFT size of the features (hop nfft / 2)
+    room_fraction: float = 0.0  # share of examples in a random pinna-aware room (rooms.py); 0 = anechoic
 
     def lengths(self):
         return tuple(self.windows) if self.windows else (self.window,)
 
-    def waves(self, ir, idx, kinds, gen, n):
-        """Training-distribution waves (B, n)."""
+    def waves(self, ir, idx, kinds, gen, n, room_bank=None):
+        """Training-distribution waves (B, n). With room_fraction > 0, room_bank (rooms.bank of the training
+        directions) is required; min_active_db applies to the anechoic examples only."""
         pre = self.stream - n if self.stream else self.preroll
-        return simulate.make_batch(ir, idx, kinds, gen, self.snr_db, n=n, preroll=pre,
-                                   min_active_db=self.min_active_db)
+        if not self.room_fraction:
+            return simulate.make_batch(ir, idx, kinds, gen, self.snr_db, n=n, preroll=pre,
+                                       min_active_db=self.min_active_db)
+        if room_bank is None:
+            raise ValueError("room_fraction > 0 needs room_bank (pass V to make_validation_set / fit)")
+        idx, kinds = np.asarray(idx), np.asarray(kinds)
+        in_room = simulate.rand(gen, len(idx)).cpu().numpy() < self.room_fraction
+        y = torch.empty(len(idx), n, device=DEVICE)
+        a, r = np.where(~in_room)[0], np.where(in_room)[0]
+        if len(a):
+            y[torch.as_tensor(a, device=DEVICE)] = simulate.make_batch(
+                ir, idx[a], kinds[a], gen, self.snr_db, n=n, preroll=pre, min_active_db=self.min_active_db)
+        if len(r):
+            y[torch.as_tensor(r, device=DEVICE)] = rooms.room_batch(
+                room_bank.ir, room_bank.V, idx[r], kinds[r], gen, self.snr_db, n, pre, refl=room_bank.refl)[0]
+        return y
+
+    def room_bank(self, ir, V, train_idx):
+        """rooms.bank of the training directions if the recipe uses rooms, else None."""
+        return rooms.bank(ir, V, train_idx) if self.room_fraction else None
 
 
-def _feature_set(ir, dir_idx, cfg, gen, chunk=256):
+def _feature_set(ir, dir_idx, cfg, gen, chunk=256, room_bank=None):
     """Features, true direction index, source label and window length for every (window length, source type,
     draw, direction)."""
     X, T, K, L = [], [], [], []
@@ -70,7 +95,7 @@ def _feature_set(ir, dir_idx, cfg, gen, chunk=256):
         for kind in cfg.sources:
             for _ in range(cfg.val_draws):
                 for ch in np.array_split(dir_idx, max(1, len(dir_idx) // chunk)):
-                    X.append(features(cfg.waves(ir, ch, [kind] * len(ch), gen, n), cfg.nfft))
+                    X.append(features(cfg.waves(ir, ch, [kind] * len(ch), gen, n, room_bank), cfg.nfft))
                     T.append(ch)
                     K.append(np.full(len(ch), kind))
                     L.append(np.full(len(ch), n))
@@ -78,19 +103,20 @@ def _feature_set(ir, dir_idx, cfg, gen, chunk=256):
 
 
 @torch.no_grad()
-def make_validation_set(ir, train_idx, cfg):
-    """Fixed validation features at the training directions: every training source type, val_draws each."""
+def make_validation_set(ir, train_idx, cfg, V=None):
+    """Fixed validation features at the training directions: every training source type, val_draws each.
+    V (unit vectors of every grid direction) is needed only when cfg.room_fraction > 0."""
     gen = torch.Generator().manual_seed(cfg.val_seed)
-    X, T, K, L = _feature_set(ir, train_idx, cfg, gen)
+    X, T, K, L = _feature_set(ir, train_idx, cfg, gen, room_bank=None if V is None else cfg.room_bank(ir, V, train_idx))
     return {"x": X, "dir": T, "source": K, "window": L}
 
 
 @torch.no_grad()
-def _make_pool(ir, train_idx, cfg, gen, rng, chunk=256):
+def _make_pool(ir, train_idx, cfg, gen, rng, chunk=256, room_bank=None):
     """A fixed training set of cfg.train_pool examples: random training directions and source types."""
     pick = rng.choice(len(train_idx), cfg.train_pool)
     kinds = rng.choice(list(cfg.sources), cfg.train_pool)
-    X = torch.cat([features(cfg.waves(ir, train_idx[pick[i:i + chunk]], kinds[i:i + chunk], gen, cfg.lengths()[0]),
+    X = torch.cat([features(cfg.waves(ir, train_idx[pick[i:i + chunk]], kinds[i:i + chunk], gen, cfg.lengths()[0], room_bank),
                             cfg.nfft) for i in range(0, cfg.train_pool, chunk)])
     return X, pick
 
@@ -118,9 +144,10 @@ def fit(ir, V, train_idx, cfg, val=None, log=print):
     gen = torch.Generator(device=DEVICE).manual_seed(1000 + cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     V_cls = V[torch.as_tensor(train_idx, device=DEVICE)]
+    room_bank = cfg.room_bank(ir, V, train_idx)
     if val is None:
-        val = make_validation_set(ir, train_idx, cfg)
-    pool = _make_pool(ir, train_idx, cfg, gen, rng) if cfg.train_pool else None
+        val = make_validation_set(ir, train_idx, cfg, V)
+    pool = _make_pool(ir, train_idx, cfg, gen, rng, room_bank=room_bank) if cfg.train_pool else None
 
     model = M.DirectionMLP(n_features(cfg.nfft), len(train_idx), cfg.hidden, cfg.depth).to(DEVICE)
     opt = torch.optim.AdamW(model.parameters(), cfg.lr, weight_decay=cfg.weight_decay)
@@ -131,7 +158,8 @@ def fit(ir, V, train_idx, cfg, val=None, log=print):
         if pool is None:  # new examples
             b = rng.choice(len(train_idx), cfg.batch)
             n = int(rng.choice(cfg.windows)) if cfg.windows else cfg.window
-            x = features(cfg.waves(ir, train_idx[b], rng.choice(list(cfg.sources), cfg.batch), gen, n), cfg.nfft)
+            x = features(cfg.waves(ir, train_idx[b], rng.choice(list(cfg.sources), cfg.batch), gen, n, room_bank),
+                         cfg.nfft)
         else:  # the fixed set, reshuffled every pass
             if order is None or pos + cfg.batch > len(order):
                 order, pos = rng.permutation(cfg.train_pool), 0
