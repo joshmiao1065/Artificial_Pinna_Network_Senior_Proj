@@ -1,8 +1,10 @@
 {
- "about": "Reference results of the standardized test battery (same conditions and seeds as pinna.evaluate), [mean, sample sd] over seeds. 'mlp': this design trained for 3,000 steps of 256 new examples (seeds 0-2). 'prev_original': the previous team's PinnaResNet (4-channel log-mel/delta/phase input, unit-vector regression) retrained with their own notebook settings (seeds 42-44 on 'seen', 42 on held-out splits). Numbers only; produced 2026-10-19/20.",
+ "about": "Reference results of the standardized test battery (same conditions and seeds as pinna.evaluate), [mean, sample sd] over seeds. 'mlp': this design trained for 3,000 steps of 256 new examples (seeds 0-2). 'prev_original': the previous team's PinnaResNet (4-channel log-mel/delta/phase input, unit-vector regression) retrained with their own notebook settings (seeds 42-44 on 'seen', 42 on held-out splits). Numbers only; produced 2026-10-19/20. 'mlp_room' / 'tfnet_room': the room-trained MLP (12,000 steps) and dual-path transformer (20,000 steps), half the examples in pinna-aware rooms, seeds 0-2 on 'seen', 0 on 'unseen_el' (architecture study, 2026-11-04 to 11-10); 'ism' is pinna.rooms.room_test.",
  "families": {
-  "mlp": "MLP classifier (this design), reference runs",
-  "prev_original": "Previous team's CNN, retrained with their recipe"
+  "mlp": "MLP, anechoic recipe (3,000 steps), reference runs",
+  "prev_original": "Previous team's CNN, retrained with their recipe",
+  "mlp_room": "MLP, room recipe (12,000 steps), reference runs",
+  "tfnet_room": "tfnet transformer, room recipe (20,000 steps), reference runs"
  },
  "cost": {
   "prev_original": {
@@ -887,6 +889,760 @@
        0.15
       ]
      }
+    },
+    "mlp_room": {
+     "core": {
+      "az_mae": [
+       3.559,
+       0.134
+      ],
+      "el_mae": [
+       1.893,
+       0.025
+      ],
+      "gc_mean": [
+       2.88,
+       0.026
+      ],
+      "gc_median": [
+       0.743,
+       0.014
+      ],
+      "gc_p95": [
+       4.053,
+       0.201
+      ],
+      "pct_gt45": [
+       1.578,
+       0.046
+      ],
+      "pct_lt10": [
+       97.336,
+       0.086
+      ],
+      "pct_lt5": [
+       95.877,
+       0.145
+      ]
+     },
+     "core_by_source": {
+      "white": [
+       0.797,
+       0.009
+      ],
+      "pink": [
+       0.802,
+       0.002
+      ],
+      "band": [
+       9.922,
+       0.173
+      ],
+      "harmonic": [
+       4.075,
+       0.072
+      ],
+      "bursts": [
+       0.884,
+       0.003
+      ],
+      "clicktrain": [
+       0.798,
+       0.006
+      ]
+     },
+     "gc_mean": {
+      "core": [
+       2.88,
+       0.026
+      ],
+      "octave_500": [
+       83.735,
+       1.98
+      ],
+      "octave_1000": [
+       41.92,
+       3.494
+      ],
+      "octave_2000": [
+       5.374,
+       0.638
+      ],
+      "octave_4000": [
+       3.813,
+       1.162
+      ],
+      "octave_8000": [
+       2.061,
+       0.437
+      ],
+      "octave_16000": [
+       1.149,
+       0.013
+      ],
+      "lowpass_2000": [
+       11.792,
+       1.298
+      ],
+      "lowpass_4000": [
+       3.711,
+       0.399
+      ],
+      "lowpass_6000": [
+       1.431,
+       0.016
+      ],
+      "lowpass_8000": [
+       1.094,
+       0.056
+      ],
+      "lowpass_12000": [
+       0.901,
+       0.014
+      ],
+      "lowpass_16000": [
+       0.855,
+       0.01
+      ],
+      "highpass_500": [
+       0.803,
+       0.014
+      ],
+      "highpass_1000": [
+       0.817,
+       0.011
+      ],
+      "highpass_2000": [
+       0.841,
+       0.008
+      ],
+      "highpass_4000": [
+       4.134,
+       2.072
+      ],
+      "highpass_8000": [
+       1.248,
+       0.05
+      ],
+      "cliff_4000": [
+       89.477,
+       1.963
+      ],
+      "cliff_8000": [
+       73.665,
+       7.167
+      ],
+      "cliff_12000": [
+       47.755,
+       5.409
+      ],
+      "cliff_16000": [
+       13.263,
+       3.376
+      ],
+      "cliff_20000": [
+       0.808,
+       0.006
+      ],
+      "snr_clean": [
+       2.333,
+       0.069
+      ],
+      "snr_40": [
+       2.36,
+       0.045
+      ],
+      "snr_30": [
+       2.984,
+       0.022
+      ],
+      "snr_20": [
+       4.441,
+       0.176
+      ],
+      "snr_10": [
+       9.025,
+       0.146
+      ],
+      "snr_5": [
+       12.04,
+       0.201
+      ],
+      "snr_0": [
+       17.681,
+       0.288
+      ],
+      "level_-60dBFS": [
+       2.907,
+       0.104
+      ],
+      "level_-40dBFS": [
+       3.112,
+       0.049
+      ],
+      "level_-30dBFS": [
+       3.073,
+       0.23
+      ],
+      "level_-20dBFS": [
+       3.314,
+       0.198
+      ],
+      "level_-10dBFS": [
+       2.69,
+       0.022
+      ],
+      "level_-3dBFS": [
+       2.778,
+       0.091
+      ],
+      "window_512": [
+       37.804,
+       0.463
+      ],
+      "window_1024": [
+       23.965,
+       0.091
+      ],
+      "window_2048": [
+       14.592,
+       0.3
+      ],
+      "window_4096": [
+       9.007,
+       0.462
+      ],
+      "window_8192": [
+       6.024,
+       0.155
+      ],
+      "window_16384": [
+       3.881,
+       0.115
+      ],
+      "window_32768": [
+       3.267,
+       0.047
+      ],
+      "window_65536": [
+       3.459,
+       0.218
+      ],
+      "tilt_-6": [
+       1.025,
+       0.016
+      ],
+      "tilt_-3": [
+       0.808,
+       0.012
+      ],
+      "tilt_0": [
+       0.798,
+       0.014
+      ],
+      "tilt_3": [
+       0.798,
+       0.008
+      ],
+      "tilt_6": [
+       0.852,
+       0.013
+      ],
+      "eq_0": [
+       0.796,
+       0.011
+      ],
+      "eq_1": [
+       0.815,
+       0.004
+      ],
+      "eq_2": [
+       0.855,
+       0.013
+      ],
+      "eq_4": [
+       0.946,
+       0.012
+      ],
+      "eq_6": [
+       1.17,
+       0.081
+      ],
+      "reverb_drr_inf": [
+       2.971,
+       0.191
+      ],
+      "reverb_drr_20": [
+       3.118,
+       0.05
+      ],
+      "reverb_drr_10": [
+       3.324,
+       0.082
+      ],
+      "reverb_drr_5": [
+       4.486,
+       0.159
+      ],
+      "reverb_drr_0": [
+       15.714,
+       0.115
+      ],
+      "reflection_none": [
+       3.184,
+       0.124
+      ],
+      "reflection_-12": [
+       3.982,
+       0.205
+      ],
+      "reflection_-6": [
+       10.738,
+       0.087
+      ],
+      "reflection_-3": [
+       27.826,
+       0.435
+      ],
+      "irpert_0": [
+       0.799,
+       0.007
+      ],
+      "irpert_0.5": [
+       0.931,
+       0.009
+      ],
+      "irpert_1": [
+       1.408,
+       0.09
+      ],
+      "irpert_2": [
+       6.978,
+       0.189
+      ],
+      "irpert_3": [
+       18.12,
+       1.075
+      ],
+      "irpert_4": [
+       32.215,
+       1.004
+      ],
+      "irscale_0.96": [
+       50.807,
+       2.013
+      ],
+      "irscale_0.98": [
+       7.419,
+       0.632
+      ],
+      "irscale_0.99": [
+       1.636,
+       0.065
+      ],
+      "irscale_1.0": [
+       0.795,
+       0.008
+      ],
+      "irscale_1.01": [
+       1.886,
+       0.029
+      ],
+      "irscale_1.02": [
+       7.945,
+       0.432
+      ],
+      "irscale_1.04": [
+       53.343,
+       0.537
+      ],
+      "ism": [
+       25.088,
+       0.133
+      ]
+     },
+     "seeds": [
+      0,
+      1,
+      2
+     ]
+    },
+    "tfnet_room": {
+     "core": {
+      "az_mae": [
+       1.725,
+       0.108
+      ],
+      "el_mae": [
+       1.109,
+       0.012
+      ],
+      "gc_mean": [
+       1.355,
+       0.039
+      ],
+      "gc_median": [
+       0.681,
+       0.012
+      ],
+      "gc_p95": [
+       2.954,
+       0.039
+      ],
+      "pct_gt45": [
+       0.273,
+       0.046
+      ],
+      "pct_lt10": [
+       99.218,
+       0.073
+      ],
+      "pct_lt5": [
+       98.194,
+       0.023
+      ]
+     },
+     "core_by_source": {
+      "white": [
+       0.778,
+       0.011
+      ],
+      "pink": [
+       0.793,
+       0.011
+      ],
+      "band": [
+       3.242,
+       0.227
+      ],
+      "harmonic": [
+       1.622,
+       0.054
+      ],
+      "bursts": [
+       0.89,
+       0.043
+      ],
+      "clicktrain": [
+       0.804,
+       0.011
+      ]
+     },
+     "gc_mean": {
+      "core": [
+       1.355,
+       0.039
+      ],
+      "octave_500": [
+       69.94,
+       7.977
+      ],
+      "octave_1000": [
+       87.247,
+       3.406
+      ],
+      "octave_2000": [
+       58.654,
+       5.914
+      ],
+      "octave_4000": [
+       46.085,
+       5.37
+      ],
+      "octave_8000": [
+       1.615,
+       0.582
+      ],
+      "octave_16000": [
+       1.648,
+       0.142
+      ],
+      "lowpass_2000": [
+       58.333,
+       4.475
+      ],
+      "lowpass_4000": [
+       4.924,
+       0.927
+      ],
+      "lowpass_6000": [
+       1.447,
+       0.061
+      ],
+      "lowpass_8000": [
+       1.129,
+       0.056
+      ],
+      "lowpass_12000": [
+       0.997,
+       0.008
+      ],
+      "lowpass_16000": [
+       1.045,
+       0.026
+      ],
+      "highpass_500": [
+       0.814,
+       0.008
+      ],
+      "highpass_1000": [
+       0.929,
+       0.039
+      ],
+      "highpass_2000": [
+       1.324,
+       0.201
+      ],
+      "highpass_4000": [
+       1.441,
+       0.156
+      ],
+      "highpass_8000": [
+       1.02,
+       0.033
+      ],
+      "cliff_4000": [
+       76.3,
+       10.769
+      ],
+      "cliff_8000": [
+       42.065,
+       3.485
+      ],
+      "cliff_12000": [
+       14.776,
+       3.202
+      ],
+      "cliff_16000": [
+       2.473,
+       0.181
+      ],
+      "cliff_20000": [
+       1.394,
+       0.061
+      ],
+      "snr_clean": [
+       3.195,
+       0.109
+      ],
+      "snr_40": [
+       1.204,
+       0.02
+      ],
+      "snr_30": [
+       1.466,
+       0.033
+      ],
+      "snr_20": [
+       1.964,
+       0.159
+      ],
+      "snr_10": [
+       4.626,
+       0.026
+      ],
+      "snr_5": [
+       7.307,
+       0.195
+      ],
+      "snr_0": [
+       15.091,
+       1.233
+      ],
+      "level_-60dBFS": [
+       1.501,
+       0.053
+      ],
+      "level_-40dBFS": [
+       1.577,
+       0.043
+      ],
+      "level_-30dBFS": [
+       1.6,
+       0.048
+      ],
+      "level_-20dBFS": [
+       1.432,
+       0.016
+      ],
+      "level_-10dBFS": [
+       1.433,
+       0.006
+      ],
+      "level_-3dBFS": [
+       1.298,
+       0.055
+      ],
+      "window_512": [
+       37.442,
+       2.989
+      ],
+      "window_1024": [
+       22.539,
+       1.56
+      ],
+      "window_2048": [
+       13.838,
+       0.723
+      ],
+      "window_4096": [
+       8.341,
+       0.449
+      ],
+      "window_8192": [
+       4.637,
+       0.148
+      ],
+      "window_16384": [
+       2.222,
+       0.09
+      ],
+      "window_32768": [
+       1.614,
+       0.106
+      ],
+      "window_65536": [
+       1.688,
+       0.022
+      ],
+      "tilt_-6": [
+       0.972,
+       0.044
+      ],
+      "tilt_-3": [
+       0.813,
+       0.002
+      ],
+      "tilt_0": [
+       0.786,
+       0.014
+      ],
+      "tilt_3": [
+       1.009,
+       0.012
+      ],
+      "tilt_6": [
+       1.609,
+       0.208
+      ],
+      "eq_0": [
+       0.776,
+       0.012
+      ],
+      "eq_1": [
+       0.882,
+       0.009
+      ],
+      "eq_2": [
+       1.351,
+       0.199
+      ],
+      "eq_4": [
+       3.106,
+       0.713
+      ],
+      "eq_6": [
+       8.38,
+       2.333
+      ],
+      "reverb_drr_inf": [
+       1.661,
+       0.057
+      ],
+      "reverb_drr_20": [
+       1.682,
+       0.073
+      ],
+      "reverb_drr_10": [
+       1.505,
+       0.04
+      ],
+      "reverb_drr_5": [
+       2.254,
+       0.069
+      ],
+      "reverb_drr_0": [
+       6.617,
+       0.147
+      ],
+      "reflection_none": [
+       1.48,
+       0.042
+      ],
+      "reflection_-12": [
+       1.855,
+       0.075
+      ],
+      "reflection_-6": [
+       4.459,
+       0.095
+      ],
+      "reflection_-3": [
+       15.421,
+       0.212
+      ],
+      "irpert_0": [
+       0.786,
+       0.011
+      ],
+      "irpert_0.5": [
+       0.88,
+       0.015
+      ],
+      "irpert_1": [
+       1.183,
+       0.002
+      ],
+      "irpert_2": [
+       6.201,
+       0.626
+      ],
+      "irpert_3": [
+       21.857,
+       1.314
+      ],
+      "irpert_4": [
+       36.271,
+       2.346
+      ],
+      "irscale_0.96": [
+       19.924,
+       1.166
+      ],
+      "irscale_0.98": [
+       2.206,
+       0.021
+      ],
+      "irscale_0.99": [
+       1.301,
+       0.033
+      ],
+      "irscale_1.0": [
+       0.782,
+       0.012
+      ],
+      "irscale_1.01": [
+       1.56,
+       0.019
+      ],
+      "irscale_1.02": [
+       2.516,
+       0.077
+      ],
+      "irscale_1.04": [
+       17.787,
+       1.529
+      ],
+      "ism": [
+       14.064,
+       0.362
+      ]
+     },
+     "seeds": [
+      0,
+      1,
+      2
+     ]
     }
    }
   },
@@ -1053,6 +1809,164 @@
        0.0
       ]
      }
+    },
+    "mlp_room": {
+     "core": {
+      "az_mae": [
+       6.951,
+       0.0
+      ],
+      "el_mae": [
+       3.612,
+       0.0
+      ],
+      "gc_mean": [
+       5.526,
+       0.0
+      ],
+      "gc_median": [
+       2.444,
+       0.0
+      ],
+      "gc_p95": [
+       10.701,
+       0.0
+      ],
+      "pct_gt45": [
+       2.816,
+       0.0
+      ],
+      "pct_lt10": [
+       94.612,
+       0.0
+      ],
+      "pct_lt5": [
+       87.153,
+       0.0
+      ]
+     },
+     "core_by_source": {
+      "white": [
+       3.246,
+       0.0
+      ],
+      "pink": [
+       3.228,
+       0.0
+      ],
+      "band": [
+       14.482,
+       0.0
+      ],
+      "harmonic": [
+       5.467,
+       0.0
+      ],
+      "bursts": [
+       3.291,
+       0.0
+      ],
+      "clicktrain": [
+       3.441,
+       0.0
+      ]
+     },
+     "gc_mean": {
+      "core": [
+       5.526,
+       0.0
+      ],
+      "core_train": [
+       2.811,
+       0.0
+      ],
+      "ism": [
+       25.846,
+       0.0
+      ]
+     },
+     "seeds": [
+      0
+     ]
+    },
+    "tfnet_room": {
+     "core": {
+      "az_mae": [
+       3.664,
+       0.0
+      ],
+      "el_mae": [
+       2.444,
+       0.0
+      ],
+      "gc_mean": [
+       3.012,
+       0.0
+      ],
+      "gc_median": [
+       1.965,
+       0.0
+      ],
+      "gc_p95": [
+       5.06,
+       0.0
+      ],
+      "pct_gt45": [
+       0.669,
+       0.0
+      ],
+      "pct_lt10": [
+       98.315,
+       0.0
+      ],
+      "pct_lt5": [
+       94.805,
+       0.0
+      ]
+     },
+     "core_by_source": {
+      "white": [
+       2.106,
+       0.0
+      ],
+      "pink": [
+       2.13,
+       0.0
+      ],
+      "band": [
+       6.897,
+       0.0
+      ],
+      "harmonic": [
+       2.687,
+       0.0
+      ],
+      "bursts": [
+       2.166,
+       0.0
+      ],
+      "clicktrain": [
+       2.087,
+       0.0
+      ]
+     },
+     "gc_mean": {
+      "core": [
+       3.012,
+       0.0
+      ],
+      "core_train": [
+       1.318,
+       0.0
+      ],
+      "ism": [
+       15.279,
+       0.0
+      ]
+     },
+     "seeds": [
+      0
+     ]
     }
    }
   },

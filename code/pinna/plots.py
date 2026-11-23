@@ -13,7 +13,9 @@ from .evaluate import GROUP_INFO
 INK, INK2, GRID, SURF = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
 SERIES = {  # key -> (label, colour, line style, marker)
     "run": ("this run", "#2a78d6", "-", "o"),
-    "mlp": ("MLP, reference runs", "#1baf7a", "--", "s"),
+    "mlp": ("MLP, anechoic recipe, reference", "#1baf7a", "--", "s"),
+    "mlp_room": ("MLP, room recipe, reference", "#eda100", "-.", "D"),
+    "tfnet_room": ("tfnet, room recipe, reference", "#7c5cd6", "--", "v"),
     "prev_original": ("previous team's CNN", "#eb6834", ":", "^"),
 }
 plt.rcParams.update({"figure.facecolor": SURF, "axes.facecolor": SURF, "axes.edgecolor": INK2,
@@ -113,7 +115,7 @@ def training(history, info):
 
 def _ref_series(reference, protocol):
     fams = reference["protocols"][protocol]["families"] if reference else {}
-    return {k: fams[k] for k in ("mlp", "prev_original") if k in fams}
+    return {k: fams[k] for k in ("mlp_room", "mlp", "tfnet_room", "prev_original") if k in fams}
 
 
 def core_by_source(result, reference, protocol):
