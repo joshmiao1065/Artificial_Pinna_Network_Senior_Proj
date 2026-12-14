@@ -25,6 +25,8 @@ without training (see [Released models](#released-models)).
    v, conf = predict(waves)          # waves: (B, 65536) torch tensor at 48 kHz (1.37 s windows)
    az, el = checkpoints.to_az_el(v)  # degrees
    ```
+   Or from the command line: `python examples/localize.py my_clip.wav` (mono, 48 kHz, at least 1.37 s). Example
+   clips with their true directions and the models' answers: [`examples/`](examples/).
 
 ## Layout
 | Path | What |
@@ -43,6 +45,7 @@ without training (see [Released models](#released-models)).
 | `pinna/plots.py`, `pinna/report.py` | Figures; tables and saved run outputs |
 | `pinna/responses.py` | Compare pinna designs from their responses alone (no training) and convert Mesh2HRTF output into a training file |
 | `checkpoints/` | Released models: room-trained MLP and transformer, each with its no-pinna control |
+| `examples/` | Example clips (`audio/`: pink noise and a real sperm-whale click, dry and through the pinna) with the released models' predictions; `localize.py` decodes any 48 kHz WAV, `make_examples.py` re-renders the clips |
 | `reference_results.json` | Earlier results of the same tests (3 seeds each): the MLP with the anechoic and the room recipe, the transformer, the previous team's CNN |
 
 ## The pipeline
@@ -139,4 +142,5 @@ setup. What the pinna demonstrably adds here is azimuth (error 58 -> 2 deg) and 
 - Compare designs over 3 or more seeds, on the same test battery, and make choices on the validation set, never on
   the tests.
 - Keep reusable code in `pinna/` and the notebook thin. Do not commit `runs/`, data or SOFA files; weights only as
-  release files in `checkpoints/` (`checkpoints.export`), each with its no-pinna control.
+  release files in `checkpoints/` (`checkpoints.export`), each with its no-pinna control. Audio only as the
+  example clips in `examples/audio/` (written by `examples/make_examples.py`).
